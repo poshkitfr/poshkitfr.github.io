@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Départ d'un salarié : la checklist Active Directory en PowerShell — PoshKit</title>
+<meta name="description" content="Gérer le départ d'un salarié dans l'Active Directory avec PowerShell : sauvegarder ses groupes, désactiver le compte, retirer les groupes, planifier la date de fin. Les étapes et les pièges, en français.">
+<link rel="canonical" href="https://poshkit.fr/articles/depart-salarie-active-directory.html">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Départ d'un salarié : la checklist Active Directory en PowerShell">
+<meta property="og:image" content="https://poshkit.fr/img/couverture.png">
+</head>
+<body>
+
+<header class="site">
+  <div class="conteneur">
+    <a class="logo" href="/">Posh<span>Kit</span></a>
+    <nav>
+      <a href="/#kit">Le kit</a>
+      <a href="/#gratuit">Gratuit</a>
+      <a href="/#articles">Articles</a>
+    </nav>
+  </div>
+</header>
+
+<article>
+  <div class="conteneur etroit">
+    <h1>Départ d'un salarié : la checklist Active Directory en PowerShell</h1>
+    <p class="meta">Publié le 22 décembre 2026 · 5 minutes de lecture</p>
+
+    <p>Le départ d'un salarié se prépare souvent à la dernière minute, un vendredi soir. C'est pourtant un moment sensible : un compte oublié reste une porte d'entrée, et un compte supprimé trop vite fait perdre des droits qu'on aurait voulu retrouver. Voici une méthode simple et réversible, en PowerShell.</p>
+
+    <h2>1. Garder une trace avant de toucher à quoi que ce soit</h2>
+    <p>Avant toute modification, enregistrez les groupes du compte. Si le salarié revient, ou si son remplaçant a besoin des mêmes accès, vous saurez exactement quoi redonner.</p>
+<pre><code>$sam = 'jdupont'
+$u = Get-ADUser $sam -Properties MemberOf, Description, Manager, HomeDirectory
+
+$u.MemberOf | Get-ADGroup | Select-Object Name, DistinguishedName |
+    Export-Csv "C:\Departs\$sam-groupes.csv" -NoTypeInformation -Encoding UTF8</code></pre>
+    <div class="encadre">
+      <strong>Pourquoi <code>MemberOf</code> ?</strong> Cette propriété ne contient pas le groupe principal (« Utilisateurs du domaine »). C'est voulu : on ne peut pas retirer un utilisateur de son groupe principal, et ça évite une erreur à l'étape 3.
+    </div>
+
+    <h2>2. Désactiver, et non supprimer</h2>
+<pre><code>Disable-ADAccount -Identity $sam -WhatIf
+Set-ADUser -Identity $sam -Description "Parti le $(Get-Date -Format 'dd/MM/yyyy') - $($u.Description)" -WhatIf</code></pre>
+    <p>Retirez <code>-WhatIf</code> une fois le résultat vérifié. Un compte désactivé garde son identifiant de sécurité (SID) : les droits sur les dossiers restent lisibles, et le compte se réactive en un clic si besoin. Prévoyez de supprimer les comptes désactivés au bout de quelques mois, après vérification.</p>
+    <p>Pour couper aussi les sessions déjà ouvertes, changez le mot de passe par un mot de passe aléatoire : une session Windows en cours ne se ferme pas toute seule quand le compte est désactivé.</p>
+
+    <h2>3. Retirer les groupes</h2>
+<pre><code>foreach ($g in $u.MemberOf) {
+    Remove-ADGroupMember -Identity $g -Members $u -Confirm:$false -WhatIf
+}</code></pre>
+    <p>Retirer les groupes protège contre une réactivation accidentelle : un compte réactivé par erreur n'aurait plus accès à rien. Grâce au fichier de l'étape 1, rien n'est perdu.</p>
+
+    <h2>4. Ranger le compte</h2>
+    <p>Déplacez les comptes partis dans une OU dédiée, par exemple « Anciens salariés », éventuellement avec une stratégie de groupe plus stricte. Ils ne polluent plus vos listes et vos scripts.</p>
+<pre><code>Move-ADObject -Identity $u.DistinguishedName -TargetPath 'OU=Anciens salaries,DC=pme,DC=local' -WhatIf</code></pre>
+
+    <h2>Départ planifié : la date d'expiration</h2>
+    <p>Si vous connaissez la date de départ à l'avance, programmez la fin du compte au lieu de compter sur votre mémoire :</p>
+<pre><code># Dernier jour travaillé : le 31 janvier -> le compte expire le 1er février à 00:00
+Set-ADAccountExpiration -Identity $sam -DateTime '2027-02-01'</code></pre>
+    <div class="encadre attention">
+      <strong>Piège classique :</strong> le compte expire au <em>début</em> de la date indiquée. Si vous mettez le 31 janvier, le salarié ne pourra plus se connecter le 31 au matin. Indiquez le lendemain de son dernier jour.
+    </div>
+
+    <h2>Et le reste ?</h2>
+    <p>L'Active Directory n'est qu'une partie du départ. Pensez aussi au dossier personnel (à archiver, avec un accès en lecture pour le responsable), à la messagerie, au téléphone, aux badges et aux applications qui ont leurs propres comptes. Une checklist écrite évite les oublis.</p>
+
+    <div class="cta-article">
+      <h2>Tout ça en une commande</h2>
+      <p>Le <strong>Kit Admin Windows / PME</strong> contient un script de départ complet : fiche de sauvegarde, désactivation, retrait des groupes, archivage du dossier personnel avec accès en lecture pour le responsable, départ planifié, mode simulation <code>-WhatIf</code>. Et une <strong>checklist arrivée / départ</strong> au format Word pour tout ce qui n'est pas dans l'AD.</p>
+      <a class="bouton principal" href="https://poshkit.gumroad.com/l/kit-admin-windows-pme">Voir le kit — 19 €</a>
+      <a class="bouton secondaire" href="https://github.com/poshkitfr/powershell-espace-disque">Script gratuit sur GitHub</a>
+    </div>
+  </div>
+</article>
+
+<footer class="site">
+  <div class="conteneur">
+    <p>© 2026 PoshKit — scripts PowerShell en français.</p>
+    <p><a href="/">Accueil</a><a href="https://github.com/poshkitfr">GitHub</a><a href="mailto:poshkitfr@gmail.com">Contact</a><a href="/mentions-legales.html">Mentions légales</a></p>
+  </div>
+</footer>
+
+</body>
+</html>

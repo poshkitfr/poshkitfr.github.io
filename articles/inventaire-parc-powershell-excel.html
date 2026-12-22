@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inventaire du parc informatique en PowerShell, export vers Excel — PoshKit</title>
+<meta name="description" content="Faire l'inventaire des ordinateurs de votre parc en PowerShell (modèle, numéro de série, mémoire, système) et l'ouvrir dans Excel sans problème d'accents ni de colonnes. Méthode et pièges, en français.">
+<link rel="canonical" href="https://poshkit.fr/articles/inventaire-parc-powershell-excel.html">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Inventaire du parc informatique en PowerShell, export vers Excel">
+<meta property="og:image" content="https://poshkit.fr/img/inventaire.png">
+</head>
+<body>
+
+<header class="site">
+  <div class="conteneur">
+    <a class="logo" href="/">Posh<span>Kit</span></a>
+    <nav>
+      <a href="/#kit">Le kit</a>
+      <a href="/#gratuit">Gratuit</a>
+      <a href="/#articles">Articles</a>
+    </nav>
+  </div>
+</header>
+
+<article>
+  <div class="conteneur etroit">
+    <h1>Inventaire du parc informatique en PowerShell, avec export vers Excel</h1>
+    <p class="meta">Publié le 22 décembre 2026 · 5 minutes de lecture</p>
+
+    <p>Combien de PC ont moins de 8 Go de mémoire ? Quel est le numéro de série du portable de la comptabilité, pour la garantie ? Quels postes sont encore sous une ancienne version de Windows ? Un inventaire à jour répond à tout ça. PowerShell sait le faire sans installer aucun logiciel.</p>
+
+    <h2>Les informations d'un ordinateur</h2>
+    <p>Trois classes CIM suffisent pour l'essentiel :</p>
+<pre><code>$cs   = Get-CimInstance Win32_ComputerSystem    # fabricant, modèle, mémoire
+$bios = Get-CimInstance Win32_BIOS              # numéro de série
+$os   = Get-CimInstance Win32_OperatingSystem   # système, version, dernier démarrage
+
+[pscustomobject]@{
+    Ordinateur       = $env:COMPUTERNAME
+    Fabricant        = $cs.Manufacturer
+    Modele           = $cs.Model
+    NumeroSerie      = $bios.SerialNumber
+    RAM_Go           = [math]::Round($cs.TotalPhysicalMemory / 1GB)
+    Systeme          = $os.Caption
+    Version          = $os.Version
+    DernierDemarrage = $os.LastBootUpTime
+}</code></pre>
+
+    <h2>Tout le parc, depuis l'Active Directory</h2>
+    <p>On récupère la liste des ordinateurs actifs dans l'AD, puis on interroge chacun. Une <strong>session CIM</strong> par ordinateur évite d'ouvrir trois connexions, et le <code>try/catch</code> note les machines éteintes au lieu de bloquer le script :</p>
+<pre><code>$ordinateurs = Get-ADComputer -Filter 'Enabled -eq $true' | Select-Object -ExpandProperty Name
+
+$inventaire = foreach ($o in $ordinateurs) {
+    try {
+        $s    = New-CimSession -ComputerName $o -OperationTimeoutSec 15 -ErrorAction Stop
+        $cs   = Get-CimInstance Win32_ComputerSystem  -CimSession $s
+        $bios = Get-CimInstance Win32_BIOS            -CimSession $s
+        $os   = Get-CimInstance Win32_OperatingSystem -CimSession $s
+        Remove-CimSession $s
+        [pscustomobject]@{
+            Ordinateur = $o; Etat = 'OK'
+            Fabricant = $cs.Manufacturer; Modele = $cs.Model; NumeroSerie = $bios.SerialNumber
+            RAM_Go = [math]::Round($cs.TotalPhysicalMemory / 1GB); Systeme = $os.Caption
+        }
+    }
+    catch {
+        [pscustomobject]@{ Ordinateur = $o; Etat = 'Injoignable' }
+    }
+}</code></pre>
+    <p>Les postes éteints apparaîtront « Injoignable » : relancez l'inventaire à un autre moment de la journée pour les rattraper.</p>
+
+    <h2>L'export vers Excel : deux pièges</h2>
+    <p>Le réflexe est <code>Export-Csv</code>, puis un double-clic sur le fichier. Et là, deux surprises avec un Excel français :</p>
+    <ul>
+      <li><strong>Tout est dans la colonne A.</strong> Excel en français attend un point-virgule comme séparateur, pas une virgule.</li>
+      <li><strong>Les accents sont cassés</strong> (« MÃ©moire »). Excel n'ouvre correctement l'UTF-8 que si le fichier commence par une marque d'encodage (BOM).</li>
+    </ul>
+    <p>La bonne commande dépend de la version de PowerShell :</p>
+<pre><code># Windows PowerShell 5.1 : UTF8 ajoute déjà la marque BOM
+$inventaire | Export-Csv C:\Inventaire\parc.csv -NoTypeInformation -Delimiter ';' -Encoding UTF8
+
+# PowerShell 7 : UTF8 n'a plus de BOM, il faut le demander
+$inventaire | Export-Csv C:\Inventaire\parc.csv -Delimiter ';' -Encoding utf8BOM</code></pre>
+    <div class="encadre">
+      <strong>Astuce :</strong> <code>-UseCulture</code> à la place de <code>-Delimiter ';'</code> utilise automatiquement le séparateur de la langue de Windows.
+    </div>
+
+    <h2>Et les logiciels installés ?</h2>
+    <div class="encadre attention">
+      <strong>N'utilisez pas <code>Win32_Product</code>.</strong> On la trouve dans beaucoup d'exemples, mais elle est très lente et déclenche une vérification de chaque programme installé par Windows Installer, qui peut aller jusqu'à lancer des réparations. Lisez plutôt les clés de registre « Uninstall ».
+    </div>
+<pre><code>$cles = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+
+Get-ItemProperty $cles -ErrorAction SilentlyContinue |
+    Where-Object DisplayName |
+    Select-Object DisplayName, DisplayVersion, Publisher |
+    Sort-Object DisplayName</code></pre>
+    <p>À distance, lancez ce bloc avec <code>Invoke-Command -ComputerName</code>.</p>
+
+    <div class="cta-article">
+      <h2>Un vrai fichier Excel, sans Excel installé</h2>
+      <p>Le <strong>Kit Admin Windows / PME</strong> contient un script d'inventaire complet : matériel, numéros de série, disques, adresses IP, logiciels installés (en option), machines injoignables, et un <strong>vrai fichier .xlsx</strong> avec plusieurs onglets, généré même sur un serveur sans Excel. Plus un modèle Excel d'inventaire avec listes déroulantes et alertes de fin de garantie.</p>
+      <img class="capture" src="/img/inventaire.png" alt="Inventaire du parc dans Excel" width="1280" height="1000" loading="lazy">
+      <a class="bouton principal" href="https://poshkit.gumroad.com/l/kit-admin-windows-pme">Voir le kit — 19 €</a>
+      <a class="bouton secondaire" href="https://github.com/poshkitfr/powershell-espace-disque">Script gratuit sur GitHub</a>
+    </div>
+  </div>
+</article>
+
+<footer class="site">
+  <div class="conteneur">
+    <p>© 2026 PoshKit — scripts PowerShell en français.</p>
+    <p><a href="/">Accueil</a><a href="https://github.com/poshkitfr">GitHub</a><a href="mailto:poshkitfr@gmail.com">Contact</a><a href="/mentions-legales.html">Mentions légales</a></p>
+  </div>
+</footer>
+
+</body>
+</html>

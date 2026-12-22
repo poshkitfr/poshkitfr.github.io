@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auditer les droits des partages Windows (SMB et NTFS) en PowerShell — PoshKit</title>
+<meta name="description" content="Lister les droits de partage SMB et les permissions NTFS de vos serveurs de fichiers en PowerShell, et repérer les risques : « Tout le monde » en écriture, comptes supprimés, droits donnés directement à des utilisateurs.">
+<link rel="canonical" href="https://poshkit.fr/articles/audit-droits-partages-ntfs-powershell.html">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Auditer les droits des partages Windows (SMB et NTFS) en PowerShell">
+<meta property="og:image" content="https://poshkit.fr/img/couverture.png">
+</head>
+<body>
+
+<header class="site">
+  <div class="conteneur">
+    <a class="logo" href="/">Posh<span>Kit</span></a>
+    <nav>
+      <a href="/#kit">Le kit</a>
+      <a href="/#gratuit">Gratuit</a>
+      <a href="/#articles">Articles</a>
+    </nav>
+  </div>
+</header>
+
+<article>
+  <div class="conteneur etroit">
+    <h1>Auditer les droits des partages Windows (SMB et NTFS) en PowerShell</h1>
+    <p class="meta">Publié le 22 décembre 2026 · 6 minutes de lecture</p>
+
+    <p>« Qui a accès au dossier Paie ? » Sur un serveur de fichiers qui a dix ans, personne ne sait vraiment répondre. Les droits se sont empilés au fil des arrivées, des départs et des dépannages urgents. Avant un audit, une cyberassurance ou simplement par sécurité, voici comment faire l'état des lieux en PowerShell.</p>
+
+    <h2>Deux niveaux de droits</h2>
+    <p>Un dossier partagé a <strong>deux</strong> listes de droits :</p>
+    <ul>
+      <li>les <strong>droits de partage</strong> (SMB), qui s'appliquent quand on passe par le réseau (<code>\\serveur\partage</code>) ;</li>
+      <li>les <strong>permissions NTFS</strong>, qui s'appliquent toujours, sur le dossier et ses sous-dossiers.</li>
+    </ul>
+    <p>Le droit effectif est le <strong>plus restrictif des deux</strong>. Beaucoup d'administrateurs laissent le partage en « Tout le monde : Contrôle total » et gèrent tout en NTFS : c'est une pratique courante, à condition que le NTFS soit propre.</p>
+
+    <h2>Les droits de partage</h2>
+<pre><code># Sur le serveur de fichiers (ou ajoutez -CimSession SRV-FIC01 à distance)
+Get-SmbShare -Special $false |
+    Get-SmbShareAccess |
+    Select-Object Name, AccountName, AccessControlType, AccessRight</code></pre>
+    <p><code>-Special $false</code> écarte les partages d'administration (<code>C$</code>, <code>ADMIN$</code>, <code>IPC$</code>).</p>
+
+    <h2>Les permissions NTFS d'un dossier</h2>
+<pre><code>(Get-Acl 'D:\Partages\Compta').Access |
+    Select-Object IdentityReference, FileSystemRights, AccessControlType, IsInherited</code></pre>
+    <p>Le plus intéressant, ce sont les dossiers dont les droits ont été <strong>modifiés à la main</strong> (droits non hérités) : ce sont eux qui s'écartent de l'organisation prévue.</p>
+<pre><code>Get-ChildItem 'D:\Partages' -Directory -Recurse -Depth 2 | ForEach-Object {
+    $dossier = $_.FullName
+    (Get-Acl $dossier).Access | Where-Object { -not $_.IsInherited } |
+        Select-Object @{ n = 'Dossier'; e = { $dossier } },
+                      IdentityReference, FileSystemRights, AccessControlType
+}</code></pre>
+    <p>Limitez la profondeur (<code>-Depth</code>) : sur un gros serveur, parcourir des centaines de milliers de dossiers prend des heures, alors que les droits utiles se décident presque toujours sur les deux ou trois premiers niveaux.</p>
+
+    <h2>Les trois risques à repérer</h2>
+    <h3>1. « Tout le monde » ou « Utilisateurs authentifiés » en écriture</h3>
+    <p>En NTFS, c'est la porte ouverte à un rançongiciel lancé depuis n'importe quel poste : il chiffrera tout ce que l'utilisateur peut modifier. Cherchez ces groupes avec des droits <code>Modify</code>, <code>Write</code> ou <code>FullControl</code>.</p>
+    <div class="encadre">
+      <strong>Attention à la langue :</strong> sur un Windows français, « Everyone » s'appelle « Tout le monde ». Pour un script qui fonctionne partout, comparez les SID plutôt que les noms : <code>S-1-1-0</code> pour Tout le monde, <code>S-1-5-11</code> pour Utilisateurs authentifiés. <code>Get-Acl</code> les donne avec <code>.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])</code>.
+    </div>
+
+    <h3>2. Les comptes supprimés</h3>
+    <p>Une ligne qui affiche un SID brut (<code>S-1-5-21-…</code>) au lieu d'un nom, c'est un compte ou un groupe qui n'existe plus. Ce n'est pas dangereux en soi, mais c'est le signe de droits jamais nettoyés.</p>
+
+    <h3>3. Les droits donnés directement à des utilisateurs</h3>
+    <p>« Marie : Modification » sur le dossier Compta fonctionne… jusqu'au départ de Marie, ou à l'arrivée de sa remplaçante. Les droits doivent être donnés à des <strong>groupes</strong> (« GG_Compta »), et les utilisateurs mis dans les groupes. Sinon, impossible de savoir qui a accès à quoi sans ouvrir chaque dossier.</p>
+
+    <div class="cta-article">
+      <h2>Le rapport d'audit complet, en une commande</h2>
+      <p>Le <strong>Kit Admin Windows / PME</strong> contient un script d'audit des partages : droits de partage et NTFS en clair et en français, risques classés par niveau (élevé, moyen, faible), comptes supprimés, droits directs, et <strong>membres réels des groupes</strong> (groupes imbriqués compris). Le tout dans un fichier Excel prêt à présenter.</p>
+      <a class="bouton principal" href="https://poshkit.gumroad.com/l/kit-admin-windows-pme">Voir le kit — 19 €</a>
+      <a class="bouton secondaire" href="https://github.com/poshkitfr/powershell-espace-disque">Script gratuit sur GitHub</a>
+    </div>
+  </div>
+</article>
+
+<footer class="site">
+  <div class="conteneur">
+    <p>© 2026 PoshKit — scripts PowerShell en français.</p>
+    <p><a href="/">Accueil</a><a href="https://github.com/poshkitfr">GitHub</a><a href="mailto:poshkitfr@gmail.com">Contact</a><a href="/mentions-legales.html">Mentions légales</a></p>
+  </div>
+</footer>
+
+</body>
+</html>
