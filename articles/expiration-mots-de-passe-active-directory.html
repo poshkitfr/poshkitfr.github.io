@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prévenir les utilisateurs avant l'expiration de leur mot de passe AD (PowerShell) — PoshKit</title>
+<meta name="description" content="Obtenir la vraie date d'expiration des mots de passe Active Directory avec msDS-UserPasswordExpiryTimeComputed et envoyer un rappel aux utilisateurs en PowerShell, y compris avec des stratégies de mot de passe affinées.">
+<link rel="canonical" href="https://poshkit.fr/articles/expiration-mots-de-passe-active-directory.html">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Prévenir les utilisateurs avant l'expiration de leur mot de passe AD">
+<meta property="og:image" content="https://poshkit.fr/img/couverture.png">
+</head>
+<body>
+
+<header class="site">
+  <div class="conteneur">
+    <a class="logo" href="/">Posh<span>Kit</span></a>
+    <nav>
+      <a href="/#kit">Le kit</a>
+      <a href="/#gratuit">Gratuit</a>
+      <a href="/#articles">Articles</a>
+    </nav>
+  </div>
+</header>
+
+<article>
+  <div class="conteneur etroit">
+    <h1>Prévenir les utilisateurs avant l'expiration de leur mot de passe Active Directory</h1>
+    <p class="meta">Publié le 22 décembre 2026 · 4 minutes de lecture</p>
+
+    <p>Le lundi matin, le téléphone sonne : « Je ne peux plus me connecter. » Le mot de passe a expiré pendant le week-end, ou pendant que l'utilisateur travaillait à distance et n'a jamais vu l'avertissement de Windows. Un simple rappel par e-mail quelques jours avant évite la plupart de ces appels.</p>
+
+    <h2>Le bon attribut : msDS-UserPasswordExpiryTimeComputed</h2>
+    <p>On trouve souvent des scripts qui additionnent <code>pwdLastSet</code> et la durée de vie de la stratégie de domaine. C'est faux dès que vous utilisez des <strong>stratégies de mot de passe affinées</strong> (PSO) : les administrateurs ou les comptes sensibles n'ont alors pas la même durée.</p>
+    <p>L'attribut calculé <code>msDS-UserPasswordExpiryTimeComputed</code> donne directement la vraie date d'expiration, stratégie affinée comprise :</p>
+<pre><code>Get-ADUser -Filter 'Enabled -eq $true -and PasswordNeverExpires -eq $false' `
+    -Properties 'msDS-UserPasswordExpiryTimeComputed', mail |
+    Where-Object { $_.'msDS-UserPasswordExpiryTimeComputed' -gt 0 -and
+                   $_.'msDS-UserPasswordExpiryTimeComputed' -lt [long]::MaxValue } |
+    Select-Object Name, mail,
+        @{ n = 'Expiration'; e = { [datetime]::FromFileTime($_.'msDS-UserPasswordExpiryTimeComputed') } } |
+    Sort-Object Expiration</code></pre>
+
+    <div class="encadre attention">
+      <strong>Pourquoi le filtre <code>Where-Object</code> ?</strong> L'attribut vaut <code>0</code> quand l'utilisateur doit changer son mot de passe à la prochaine connexion, et une valeur maximale quand le mot de passe n'expire jamais. Sans ce filtre, <code>FromFileTime</code> provoque une erreur ou affiche une date absurde.
+    </div>
+
+    <h2>Garder ceux qui expirent bientôt</h2>
+<pre><code>$dans = 14   # jours
+$maintenant = Get-Date
+
+$bientot = Get-ADUser -Filter 'Enabled -eq $true -and PasswordNeverExpires -eq $false' `
+        -Properties 'msDS-UserPasswordExpiryTimeComputed', mail |
+    Where-Object { $_.'msDS-UserPasswordExpiryTimeComputed' -gt 0 -and
+                   $_.'msDS-UserPasswordExpiryTimeComputed' -lt [long]::MaxValue } |
+    ForEach-Object {
+        $exp = [datetime]::FromFileTime($_.'msDS-UserPasswordExpiryTimeComputed')
+        if ($exp -gt $maintenant -and $exp -lt $maintenant.AddDays($dans)) {
+            [pscustomobject]@{ Nom = $_.Name; Mail = $_.mail; Expiration = $exp
+                               Jours = [int]($exp - $maintenant).TotalDays }
+        }
+    }</code></pre>
+
+    <h2>Envoyer le rappel</h2>
+    <p>Un rappel efficace est court, donne la date exacte et explique <strong>comment</strong> changer le mot de passe (Ctrl+Alt+Suppr → « Modifier un mot de passe », ou le portail de votre messagerie). Envoyez-le par exemple à J-14, J-7 et J-3, pas tous les jours : sinon il devient du bruit.</p>
+    <p>Pensez aussi aux comptes <strong>sans adresse e-mail</strong> : listez-les dans un récapitulatif envoyé au support informatique, pour qu'ils ne passent pas entre les mailles.</p>
+    <div class="encadre">
+      <strong>Toujours tester d'abord :</strong> envoyez les premiers rappels à votre propre adresse au lieu de celle des utilisateurs, pour vérifier le texte, les accents et les dates.
+    </div>
+
+    <div class="cta-article">
+      <h2>Le script complet, prêt à planifier</h2>
+      <p>Le <strong>Kit Admin Windows / PME</strong> contient un script de rappel complet : e-mail personnalisé à chaque utilisateur, récapitulatif HTML pour l'équipe informatique, stratégies affinées prises en compte, mode simulation <code>-WhatIf</code>, journal. Avec 9 autres scripts et 6 modèles, tout en français.</p>
+      <a class="bouton principal" href="https://poshkit.gumroad.com/l/kit-admin-windows-pme">Voir le kit — 19 €</a>
+      <a class="bouton secondaire" href="https://github.com/poshkitfr/powershell-espace-disque">Script gratuit sur GitHub</a>
+    </div>
+  </div>
+</article>
+
+<footer class="site">
+  <div class="conteneur">
+    <p>© 2026 PoshKit — scripts PowerShell en français.</p>
+    <p><a href="/">Accueil</a><a href="https://github.com/poshkitfr">GitHub</a><a href="mailto:poshkitfr@gmail.com">Contact</a><a href="/mentions-legales.html">Mentions légales</a></p>
+  </div>
+</footer>
+
+</body>
+</html>

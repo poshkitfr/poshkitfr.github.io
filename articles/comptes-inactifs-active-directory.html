@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trouver les comptes inactifs dans l'Active Directory avec PowerShell — PoshKit</title>
+<meta name="description" content="Lister les comptes utilisateurs et ordinateurs inactifs dans l'Active Directory avec PowerShell : Search-ADAccount, Get-ADUser, le piège des 14 jours de lastLogonTimestamp et les comptes jamais utilisés.">
+<link rel="canonical" href="https://poshkit.fr/articles/comptes-inactifs-active-directory.html">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Trouver les comptes inactifs dans l'Active Directory avec PowerShell">
+<meta property="og:image" content="https://poshkit.fr/img/couverture.png">
+</head>
+<body>
+
+<header class="site">
+  <div class="conteneur">
+    <a class="logo" href="/">Posh<span>Kit</span></a>
+    <nav>
+      <a href="/#kit">Le kit</a>
+      <a href="/#gratuit">Gratuit</a>
+      <a href="/#articles">Articles</a>
+    </nav>
+  </div>
+</header>
+
+<article>
+  <div class="conteneur etroit">
+    <h1>Trouver les comptes inactifs dans l'Active Directory avec PowerShell</h1>
+    <p class="meta">Publié le 22 décembre 2026 · 5 minutes de lecture</p>
+
+    <p>Un compte d'ancien salarié resté actif, c'est une porte ouverte : personne ne remarquera qu'il se connecte de nouveau. Faire le ménage régulièrement est l'une des mesures de sécurité les plus simples dans une PME. Voici comment lister les comptes inactifs en PowerShell, et les pièges à connaître.</p>
+
+    <h2>La commande rapide : Search-ADAccount</h2>
+    <p>Le module <code>ActiveDirectory</code> (outils RSAT) fournit une commande prête à l'emploi :</p>
+<pre><code>Search-ADAccount -AccountInactive -TimeSpan 90.00:00:00 -UsersOnly |
+    Where-Object Enabled |
+    Select-Object Name, SamAccountName, LastLogonDate |
+    Sort-Object LastLogonDate</code></pre>
+    <p>Elle liste les comptes utilisateurs activés sans connexion depuis 90 jours. Remplacez <code>-UsersOnly</code> par <code>-ComputersOnly</code> pour les ordinateurs : un PC qui ne s'est pas connecté au domaine depuis trois mois est souvent un poste au placard… ou disparu.</p>
+
+    <h2>Le piège n°1 : la date n'est pas exacte à la minute</h2>
+    <p><code>LastLogonDate</code> est calculée à partir de l'attribut <code>lastLogonTimestamp</code>. Cet attribut est répliqué entre les contrôleurs de domaine, mais il n'est <strong>mis à jour qu'environ tous les 14 jours</strong> par défaut (paramètre <code>msDS-LogonTimeSyncInterval</code>), pour éviter de saturer la réplication.</p>
+    <div class="encadre">
+      <strong>En pratique :</strong> la date peut avoir jusqu'à deux semaines de retard. Pour un seuil de 90 jours, ce n'est pas gênant. Pour un seuil court (moins de 30 jours), il faut interroger l'attribut <code>lastLogon</code> sur <em>chaque</em> contrôleur de domaine et garder la date la plus récente, car lui n'est pas répliqué.
+    </div>
+
+    <h2>Le piège n°2 : les comptes jamais utilisés</h2>
+    <p>Un compte créé « au cas où » et jamais utilisé n'a pas de date de dernière connexion. Pour être sûr de les voir, avec une règle claire, utilisez <code>Get-ADUser</code> :</p>
+<pre><code>$limite = (Get-Date).AddDays(-90)
+
+Get-ADUser -Filter 'Enabled -eq $true' -Properties LastLogonDate, whenCreated |
+    Where-Object { $_.LastLogonDate -lt $limite -and $_.whenCreated -lt $limite } |
+    Select-Object Name, SamAccountName, LastLogonDate, whenCreated</code></pre>
+    <p>Comme <code>$null</code> est toujours « plus petit » qu'une date en PowerShell, les comptes jamais connectés sont inclus. La condition sur <code>whenCreated</code> évite de signaler le compte du stagiaire créé hier, qui ne s'est pas encore connecté.</p>
+
+    <h2>Le piège n°3 : les comptes de service</h2>
+    <p>Certains comptes ne se « connectent » jamais au sens interactif mais sont bien utilisés : comptes de service, comptes de synchronisation, comptes de scanner… Avant de désactiver quoi que ce soit, excluez-les (par OU ou par une convention de nom) et relisez la liste.</p>
+
+    <h2>Désactiver, mais en simulation d'abord</h2>
+    <p>Une fois la liste vérifiée, la désactivation se fait en une ligne. Lancez-la <strong>toujours avec <code>-WhatIf</code></strong> la première fois : PowerShell affiche ce qu'il ferait, sans rien modifier.</p>
+<pre><code>Search-ADAccount -AccountInactive -TimeSpan 90.00:00:00 -UsersOnly |
+    Where-Object Enabled |
+    Disable-ADAccount -WhatIf</code></pre>
+    <div class="encadre attention">
+      <strong>Conseil :</strong> désactivez plutôt que de supprimer. Un compte désactivé se réactive en un clic si quelqu'un revient de congé long ; un compte supprimé emporte ses droits et son identifiant de sécurité (SID).
+    </div>
+
+    <div class="cta-article">
+      <h2>La version complète, prête à planifier</h2>
+      <p>Le <strong>Kit Admin Windows / PME</strong> contient un script de comptes inactifs complet : utilisateurs et ordinateurs, rapport Excel/HTML, exclusions, désactivation optionnelle en simulation d'abord, journal. Avec 9 autres scripts et 6 modèles, tout en français.</p>
+      <a class="bouton principal" href="https://poshkit.gumroad.com/l/kit-admin-windows-pme">Voir le kit — 19 €</a>
+      <a class="bouton secondaire" href="https://github.com/poshkitfr/powershell-espace-disque">Script gratuit sur GitHub</a>
+    </div>
+  </div>
+</article>
+
+<footer class="site">
+  <div class="conteneur">
+    <p>© 2026 PoshKit — scripts PowerShell en français.</p>
+    <p><a href="/">Accueil</a><a href="https://github.com/poshkitfr">GitHub</a><a href="mailto:poshkitfr@gmail.com">Contact</a><a href="/mentions-legales.html">Mentions légales</a></p>
+  </div>
+</footer>
+
+</body>
+</html>

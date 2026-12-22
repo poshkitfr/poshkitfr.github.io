@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PoshKit — Scripts PowerShell en français pour les admins de PME</title>
+<meta name="description" content="Kit Admin Windows / PME : 10 scripts PowerShell commentés en français et 6 modèles Word/Excel pour automatiser l'administration Windows et Active Directory. Testé sur Windows Server 2025 et 2022.">
+<link rel="canonical" href="https://poshkit.fr/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<meta property="og:type" content="website">
+<meta property="og:title" content="PoshKit — Scripts PowerShell en français pour les admins de PME">
+<meta property="og:description" content="10 scripts PowerShell + 6 modèles Word/Excel, tout en français. Testé sur Windows Server 2025 et 2022.">
+<meta property="og:image" content="https://poshkit.fr/img/couverture.png">
+<meta property="og:url" content="https://poshkit.fr/">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+
+<header class="site">
+  <div class="conteneur">
+    <a class="logo" href="/">Posh<span>Kit</span></a>
+    <nav>
+      <a href="#kit">Le kit</a>
+      <a href="#gratuit">Gratuit</a>
+      <a href="#articles">Articles</a>
+    </nav>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="conteneur">
+    <h1>L'administration Windows de PME,<br><em>automatisée et en français.</em></h1>
+    <p class="chapo">Arrivées, départs, comptes oubliés, disques pleins, sauvegardes à vérifier, droits des partages… Des scripts PowerShell prêts à l'emploi, commentés et documentés en français, pour les tâches que vous faites chaque semaine.</p>
+    <a class="bouton principal" href="https://poshkit.gumroad.com/l/kit-admin-windows-pme">Voir le kit — 19 €</a>
+    <a class="bouton secondaire" href="#gratuit">Essayer un script gratuit</a>
+    <div class="badges">
+      <span class="badge">100 % en français</span>
+      <span class="badge">Testé : Windows Server 2025 &amp; 2022</span>
+      <span class="badge">PowerShell 5.1 &amp; 7</span>
+      <span class="badge">Mode simulation -WhatIf</span>
+    </div>
+  </div>
+</div>
+
+<section id="kit">
+  <div class="conteneur">
+    <h2>Kit Admin Windows / PME : 10 scripts + 6 modèles</h2>
+    <img class="capture" src="/img/couverture.png" alt="Kit Admin Windows / PME : 10 scripts PowerShell et 6 modèles Word/Excel" width="1280" height="720">
+    <div class="grille">
+      <div class="carte"><h3>Utilisateurs AD</h3><p>Création (identifiant prenom.nom, mot de passe aléatoire, groupes copiés sur un collègue, dossier personnel) et départ (fiche de sauvegarde, désactivation, archivage).</p></div>
+      <div class="carte"><h3>Comptes et mots de passe</h3><p>Comptes utilisateurs et ordinateurs inactifs, rappel par e-mail avant l'expiration des mots de passe.</p></div>
+      <div class="carte"><h3>Parc et disques</h3><p>Inventaire du parc vers Excel (sans Excel installé), alerte espace disque, nettoyage des postes.</p></div>
+      <div class="carte"><h3>Sécurité et contrôle</h3><p>Contrôle des sauvegardes et des services, audit des droits des partages (SMB + NTFS), mises à jour manquantes.</p></div>
+      <div class="carte"><h3>6 modèles Word / Excel</h3><p>Charte informatique, PRA simplifié, checklist arrivée/départ, fiche procédure, fiche d'intervention, inventaire du parc.</p></div>
+      <div class="carte"><h3>Sûr et documenté</h3><p>Aide complète en français (<code>Get-Help</code>), mode simulation <code>-WhatIf</code>, aucun mot de passe dans les journaux, aucun module tiers.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="gris">
+  <div class="conteneur etroit">
+    <h2>Testé pour de vrai</h2>
+    <ul class="liste-coches">
+      <li>Plus de 800 vérifications automatisées dans un vrai domaine Active Directory.</li>
+      <li>Windows Server 2025 et Windows Server 2022, sous Windows PowerShell 5.1 et PowerShell 7.</li>
+      <li>Code lisible et commenté : vous savez exactement ce que fait chaque ligne avant de la lancer.</li>
+    </ul>
+    <img class="capture" src="/img/inventaire.png" alt="Inventaire du parc généré en Excel" width="1280" height="1000" loading="lazy">
+    <p class="prix">19 €</p>
+    <p class="note">Paiement unique, mises à jour gratuites, garantie satisfait ou remboursé 14 jours.</p>
+    <a class="bouton principal" href="https://poshkit.gumroad.com/l/kit-admin-windows-pme">Obtenir le kit</a>
+  </div>
+</section>
+
+<section id="gratuit">
+  <div class="conteneur etroit">
+    <h2>Un script gratuit pour commencer</h2>
+    <p>Alerte e-mail quand un disque se remplit : un ou plusieurs serveurs, ou toute une OU Active Directory, rapport HTML coloré, e-mail seulement en cas de problème. Lecture seule, compatible PowerShell 5.1 et 7.</p>
+    <img class="capture" src="/img/rapport-disques.png" alt="Rapport HTML d'espace disque" width="1280" height="720" loading="lazy">
+    <a class="bouton secondaire sombre" href="https://github.com/poshkitfr/powershell-espace-disque">Télécharger sur GitHub</a>
+  </div>
+</section>
+
+<section id="articles" class="gris">
+  <div class="conteneur">
+    <h2>Articles pratiques</h2>
+    <div class="grille">
+      <a class="carte" href="/articles/comptes-inactifs-active-directory.html" style="text-decoration:none;color:inherit">
+        <h3>Trouver les comptes inactifs dans l'Active Directory</h3>
+        <p>La bonne commande, le piège des 14 jours de lastLogonTimestamp et les comptes jamais utilisés.</p>
+      </a>
+      <a class="carte" href="/articles/alerte-espace-disque-powershell.html" style="text-decoration:none;color:inherit">
+        <h3>Être alerté quand un disque se remplit</h3>
+        <p>Lire l'espace disque de vos serveurs en PowerShell et recevoir un e-mail avant la panne.</p>
+      </a>
+      <a class="carte" href="/articles/expiration-mots-de-passe-active-directory.html" style="text-decoration:none;color:inherit">
+        <h3>Prévenir les utilisateurs avant l'expiration de leur mot de passe</h3>
+        <p>L'attribut qui donne la vraie date d'expiration, même avec des stratégies affinées.</p>
+      </a>
+    </div>
+  </div>
+</section>
+
+<footer class="site">
+  <div class="conteneur">
+    <p>© 2026 PoshKit — scripts PowerShell en français.</p>
+    <p><a href="https://poshkit.gumroad.com/l/kit-admin-windows-pme">Le kit</a><a href="https://github.com/poshkitfr">GitHub</a><a href="mailto:poshkitfr@gmail.com">Contact</a><a href="/mentions-legales.html">Mentions légales</a></p>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surveiller l'espace disque de ses serveurs en PowerShell (alerte e-mail) — PoshKit</title>
+<meta name="description" content="Lire l'espace libre des disques de vos serveurs Windows en PowerShell avec Get-CimInstance, fixer des seuils et recevoir une alerte e-mail avant qu'un disque soit plein. Script gratuit en français.">
+<link rel="canonical" href="https://poshkit.fr/articles/alerte-espace-disque-powershell.html">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Surveiller l'espace disque de ses serveurs en PowerShell">
+<meta property="og:image" content="https://poshkit.fr/img/rapport-disques.png">
+</head>
+<body>
+
+<header class="site">
+  <div class="conteneur">
+    <a class="logo" href="/">Posh<span>Kit</span></a>
+    <nav>
+      <a href="/#kit">Le kit</a>
+      <a href="/#gratuit">Gratuit</a>
+      <a href="/#articles">Articles</a>
+    </nav>
+  </div>
+</header>
+
+<article>
+  <div class="conteneur etroit">
+    <h1>Surveiller l'espace disque de ses serveurs en PowerShell</h1>
+    <p class="meta">Publié le 22 décembre 2026 · 4 minutes de lecture</p>
+
+    <p>Un disque système plein, c'est un serveur de fichiers qui refuse les enregistrements, une base de données qui s'arrête ou des mises à jour qui échouent. Dans une PME sans outil de supervision, on le découvre souvent… quand un utilisateur appelle. Quelques lignes de PowerShell suffisent pour être prévenu avant.</p>
+
+    <h2>Lire l'espace libre d'un ordinateur</h2>
+<pre><code>Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DriveType=3" |
+    Select-Object DeviceID,
+        @{ n = 'Taille_Go'; e = { [math]::Round($_.Size / 1GB, 1) } },
+        @{ n = 'Libre_Go';  e = { [math]::Round($_.FreeSpace / 1GB, 1) } },
+        @{ n = 'Libre_Pct'; e = { [math]::Round(100 * $_.FreeSpace / $_.Size, 1) } }</code></pre>
+    <p><code>DriveType=3</code> limite la liste aux disques locaux fixes : pas de lecteur de CD, pas de clé USB, pas de lecteur réseau.</p>
+
+    <h2>Interroger plusieurs serveurs</h2>
+    <p>Ajoutez <code>-ComputerName</code> avec la liste de vos serveurs. La commande passe par WinRM, activé par défaut sur Windows Server :</p>
+<pre><code>$serveurs = 'SRV-FIC01', 'SRV-APP01', 'SRV-DC01'
+
+Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DriveType=3" -ComputerName $serveurs |
+    Select-Object PSComputerName, DeviceID,
+        @{ n = 'Libre_Pct'; e = { [math]::Round(100 * $_.FreeSpace / $_.Size, 1) } }</code></pre>
+
+    <h2>Fixer des seuils</h2>
+    <p>Le pourcentage seul trompe sur les gros disques : 10 % d'un disque de 4 To, c'est encore 400 Go. Combinez un seuil en pourcentage et un seuil en Go :</p>
+<pre><code>$alertes = Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DriveType=3" -ComputerName $serveurs |
+    Where-Object { ($_.FreeSpace / $_.Size) -lt 0.10 -or $_.FreeSpace -lt 20GB }</code></pre>
+
+    <h2>Envoyer l'alerte par e-mail</h2>
+    <p>Beaucoup d'exemples utilisent <code>Send-MailMessage</code>. Elle fonctionne encore, mais Microsoft l'a déclarée <strong>obsolète</strong> : elle ne garantit pas une connexion sécurisée au serveur SMTP. Pour un relais interne en PME, elle reste courante ; pour un service de messagerie en ligne, préférez une solution qui gère l'authentification moderne.</p>
+<pre><code>if ($alertes) {
+    $corps = $alertes | ForEach-Object {
+        '{0} {1} : {2:N1} Go libres' -f $_.PSComputerName, $_.DeviceID, ($_.FreeSpace / 1GB)
+    }
+    Send-MailMessage -SmtpServer 'smtp.pme.local' -From 'alertes@pme.fr' -To 'support@pme.fr' `
+        -Subject 'Alerte espace disque' -Body ($corps -join "`r`n") -Encoding UTF8
+}</code></pre>
+    <div class="encadre">
+      <strong>Le bon réflexe :</strong> n'envoyez un e-mail <em>que</em> s'il y a un problème. Une alerte quotidienne « tout va bien » finit toujours par être ignorée… le jour où elle ne l'est plus.
+    </div>
+
+    <h2>Planifier la vérification</h2>
+    <p>Enregistrez le script, puis créez une tâche dans le Planificateur de tâches (chaque matin, ou toutes les heures pour les serveurs sensibles) avec comme action :</p>
+<pre><code>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Scripts\Alerte-Disques.ps1"</code></pre>
+    <p>Le compte qui exécute la tâche doit avoir le droit d'interroger les serveurs distants.</p>
+
+    <div class="cta-article">
+      <h2>Le script complet est gratuit</h2>
+      <p>Tout ce qui précède, en mieux : statut OK / Attention / Critique, rapport HTML coloré, ordinateurs injoignables signalés, option « toute une OU Active Directory », code de sortie pour la supervision et aide complète en français.</p>
+      <img class="capture" src="/img/rapport-disques.png" alt="Rapport HTML d'espace disque généré par le script" width="1280" height="720" loading="lazy">
+      <a class="bouton principal" href="https://github.com/poshkitfr/powershell-espace-disque">Télécharger sur GitHub</a>
+      <p class="note">Il fait partie du <a href="https://poshkit.gumroad.com/l/kit-admin-windows-pme">Kit Admin Windows / PME</a> : 10 scripts + 6 modèles Word/Excel, en français, 19 €.</p>
+    </div>
+  </div>
+</article>
+
+<footer class="site">
+  <div class="conteneur">
+    <p>© 2026 PoshKit — scripts PowerShell en français.</p>
+    <p><a href="/">Accueil</a><a href="https://github.com/poshkitfr">GitHub</a><a href="mailto:poshkitfr@gmail.com">Contact</a><a href="/mentions-legales.html">Mentions légales</a></p>
+  </div>
+</footer>
+
+</body>
+</html>
